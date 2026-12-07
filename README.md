@@ -9,7 +9,7 @@ Aplikasi mobile berbasis **React Native & Expo Router** untuk layanan pemesanan 
 | Nama Anggota | GitHub Username | Email |
 | :--- | :--- | :--- |
 | **Muhammad Yoga Adra Assajad** | [`clownr007`](https://github.com/clownr007) | `muhammadyogaadraassajad@gmail.com` |
-| **Hidayah Nurul Yakin** | [`HidayahNHY`](https://github.com/HidayahNHY) | `hidayahyamlean902@gmail.com` |
+| **Hidayah Nur Hasan Yamlean** | [`HidayahNHY`](https://github.com/HidayahNHY) | `hidayahyamlean902@gmail.com` |
 
 ---
 
