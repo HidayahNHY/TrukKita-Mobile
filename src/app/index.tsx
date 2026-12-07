@@ -312,7 +312,7 @@ export default function HomeScreen() {
           </Text>
         </Pressable>
 
-        {/* PEMANTAUAN PENGIRIMAN */}
+        {/* PEMANTAUAN PENGIRIMAN GPS REALTIME */}
         <Pressable
           style={styles.deliveryButton}
           onPress={() =>
@@ -326,7 +326,41 @@ export default function HomeScreen() {
           }
         >
           <Text style={styles.deliveryButtonText}>
-            📍 Pemantauan Pengiriman
+            📍 Pelacakan GPS Truk Realtime
+          </Text>
+        </Pressable>
+
+        {/* KAMERA UNBOXING & REVIEW KONSUMEN - MODUL 5 */}
+        <Pressable
+          style={styles.unboxingButton}
+          onPress={() =>
+            router.push({
+              pathname: "/unboxing",
+              params: {
+                truckName: selectedTruck?.name || "Fuso",
+              },
+            })
+          }
+        >
+          <Text style={styles.unboxingButtonText}>
+            📸 Kamera Foto/Video Unboxing & Review
+          </Text>
+        </Pressable>
+
+        {/* UPLOAD & BACA DOKUMEN BUKTI KE PENJUAL - MODUL 5 */}
+        <Pressable
+          style={styles.documentButton}
+          onPress={() =>
+            router.push({
+              pathname: "/dokumen",
+              params: {
+                truckName: selectedTruck?.name || "Fuso",
+              },
+            })
+          }
+        >
+          <Text style={styles.documentButtonText}>
+            📄 Upload & Baca Bukti Dokumen ke Penjual
           </Text>
         </Pressable>
       </View>
@@ -514,13 +548,37 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
   deliveryButton: {
-    backgroundColor: "#1565C0",
+    backgroundColor: "#1E293B",
     padding: 16,
     borderRadius: 12,
     alignItems: "center",
     marginTop: 12,
   },
   deliveryButtonText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "bold",
+  },
+  unboxingButton: {
+    backgroundColor: "#D97706",
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 12,
+  },
+  unboxingButtonText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "bold",
+  },
+  documentButton: {
+    backgroundColor: "#047857",
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 12,
+  },
+  documentButtonText: {
     color: "#FFFFFF",
     fontSize: 15,
     fontWeight: "bold",

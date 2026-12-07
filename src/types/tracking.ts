@@ -21,5 +21,19 @@ export interface TrackingRoute {
   coordinates: MapCoordinate[];
   distanceKm: number;
   durationMinutes: number;
-  source: 'OSRM' | 'SIMULASI';
+  source: "OSRM" | "SIMULASI";
+}
+
+/** Event timeline pelacakan pengiriman armada TrukKita. */
+export interface TrackingTimelineEvent {
+  id: string;
+  stageTitle: string;
+  description: string;
+  timestamp: string;
+  latitude: number;
+  longitude: number;
+  accuracy?: number | null;
+  speedKmh?: number | null;
+  progressPercent: number;
+  isLiveGps?: boolean;
 }

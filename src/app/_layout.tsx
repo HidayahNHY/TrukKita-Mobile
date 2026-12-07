@@ -128,7 +128,15 @@ function AppLayout() {
             />
             <Stack.Screen
               name="pemantauan"
-              options={{ title: "Pemantauan Pengiriman" }}
+              options={{ title: "Pemantauan GPS Realtime" }}
+            />
+            <Stack.Screen
+              name="unboxing"
+              options={{ title: "Unboxing & Review Kamera" }}
+            />
+            <Stack.Screen
+              name="dokumen"
+              options={{ title: "Upload & Baca Bukti Dokumen" }}
             />
             <Stack.Screen name="explore" options={{ title: "Jelajahi" }} />
           </Stack.Protected>
