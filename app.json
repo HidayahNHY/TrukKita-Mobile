@@ -33,7 +33,24 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-video",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Izinkan TrukKita mengakses kamera untuk foto dan video unboxing.",
+          "microphonePermission": "Izinkan TrukKita mengakses mikrofon saat merekam video unboxing.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Izinkan TrukKita mengakses lokasi GPS untuk pemantauan truk secara realtime.",
+          "locationWhenInUsePermission": "Izinkan TrukKita mengakses lokasi GPS untuk melacak truk pengantar secara realtime."
+        }
+      ],
+      "expo-document-picker"
     ],
     "experiments": {
       "typedRoutes": true,

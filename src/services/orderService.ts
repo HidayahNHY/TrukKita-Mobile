@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "./supabase";
 
 export type OrderStatus =
@@ -33,8 +34,24 @@ export type CreateOrderInput = {
   notes?: string;
 };
 
-// Penyimpanan cadangan lokal untuk lingkungan demo tanpa konfigurasi .env Supabase aktif
-const localOrderMemoryStore: TruckOrder[] = [
+export type UpdateOrderInput = {
+  quantity?: number;
+  total_price?: number;
+  status?: OrderStatus;
+  origin_address?: string;
+  destination_address?: string;
+  notes?: string;
+};
+
+export interface OrderMutationResult<T = TruckOrder> {
+  ok: boolean;
+  data?: T;
+  error?: string;
+}
+
+const LOCAL_ORDERS_KEY = "@trukkita_local_orders_v1";
+
+const DEFAULT_DEMO_ORDERS: TruckOrder[] = [
   {
     id: "demo-order-1",
     truck_name: "Colt Diesel",
@@ -45,6 +62,7 @@ const localOrderMemoryStore: TruckOrder[] = [
     status: "Dalam Pengiriman",
     origin_address: "Gudang Logistik Pusat TrukKita, Malang",
     destination_address: "Jl. Ijen No. 12, Klojen, Malang",
+    notes: "Pengiriman pasir bangunan 4 ton",
     created_at: new Date(Date.now() - 3600000 * 4).toISOString(),
   },
   {
@@ -57,13 +75,38 @@ const localOrderMemoryStore: TruckOrder[] = [
     status: "Selesai",
     origin_address: "Pusat Distribusi Singosari",
     destination_address: "Ruko Dinoyo Indah Kav. 3, Malang",
+    notes: "Semen 20 sak + bata ringan",
     created_at: new Date(Date.now() - 3600000 * 24).toISOString(),
   },
 ];
 
+async function readLocalOrders(): Promise<TruckOrder[]> {
+  try {
+    const raw = await AsyncStorage.getItem(LOCAL_ORDERS_KEY);
+    if (!raw) {
+      await AsyncStorage.setItem(
+        LOCAL_ORDERS_KEY,
+        JSON.stringify(DEFAULT_DEMO_ORDERS)
+      );
+      return [...DEFAULT_DEMO_ORDERS];
+    }
+    const parsed = JSON.parse(raw) as TruckOrder[];
+    return Array.isArray(parsed) ? parsed : [...DEFAULT_DEMO_ORDERS];
+  } catch {
+    return [...DEFAULT_DEMO_ORDERS];
+  }
+}
+
+async function writeLocalOrders(orders: TruckOrder[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(orders));
+  } catch {
+    // Abaikan error penyimpanan lokal jika kuota penuh
+  }
+}
+
 /**
- * Mengambil daftar riwayat pesanan pengguna.
- * Jika Supabase aktif, menggunakan query SELECT dengan Row Level Security (RLS).
+ * SELECT: Mengambil daftar riwayat pesanan pengguna dari Supabase (RLS aktif).
  */
 export async function fetchOrders(): Promise<TruckOrder[]> {
   if (supabase) {
@@ -73,130 +116,208 @@ export async function fetchOrders(): Promise<TruckOrder[]> {
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.warn("Gagal mengambil data dari Supabase, beralih ke cache lokal:", error.message);
-      return [...localOrderMemoryStore];
+      throw new Error(`Gagal memuat pesanan dari database: ${error.message}`);
     }
 
     return (data as TruckOrder[]) ?? [];
   }
 
-  // Fallback lokal jika Supabase belum terkonfigurasi di .env
-  return [...localOrderMemoryStore];
+  return readLocalOrders();
 }
 
 /**
- * Membuat pesanan baru ke Supabase Cloud Database.
- * Menyertakan RLS check otomatis melalui user_id dari sesi aktif.
+ * SELECT single order by ID.
+ */
+export async function fetchOrderById(
+  orderId: string
+): Promise<TruckOrder | null> {
+  if (supabase) {
+    const { data, error } = await supabase
+      .from("orders")
+      .select("*")
+      .eq("id", orderId)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Gagal memuat detail pesanan: ${error.message}`);
+    }
+    return (data as TruckOrder | null) ?? null;
+  }
+
+  const localOrders = await readLocalOrders();
+  return localOrders.find((o) => o.id === orderId) ?? null;
+}
+
+/**
+ * INSERT: Membuat pesanan baru ke Supabase Cloud Database.
+ * Menyertakan user_id dari sesi aktif agar lolos Row Level Security (RLS).
  */
 export async function createOrder(
   input: CreateOrderInput,
   userId?: string
 ): Promise<TruckOrder> {
-  const newOrder: TruckOrder = {
-    id: `ord-${Date.now()}`,
-    user_id: userId,
-    truck_name: input.truck_name,
-    capacity: input.capacity,
-    price: input.price,
-    quantity: input.quantity,
-    total_price: input.total_price,
-    status: "Menunggu Konfirmasi",
-    origin_address:
-      input.origin_address ?? "Gudang Logistik Pusat TrukKita, Malang",
-    destination_address: input.destination_address ?? "Alamat Pemesan",
-    notes: input.notes,
-    created_at: new Date().toISOString(),
-  };
+  const originAddress =
+    input.origin_address?.trim() || "Gudang Logistik Pusat TrukKita, Malang";
+  const destinationAddress =
+    input.destination_address?.trim() || "Jl. Soekarno Hatta No. 9, Malang";
+  const notes = input.notes?.trim() || undefined;
 
-  if (supabase && userId) {
+  if (supabase) {
+    let resolvedUserId = userId;
+    if (!resolvedUserId) {
+      const { data: sessionData } = await supabase.auth.getUser();
+      resolvedUserId = sessionData.user?.id;
+    }
+
+    if (!resolvedUserId) {
+      throw new Error("Sesi login tidak ditemukan. Silakan masuk kembali.");
+    }
+
     const { data, error } = await supabase
       .from("orders")
       .insert([
         {
-          user_id: userId,
+          user_id: resolvedUserId,
           truck_name: input.truck_name,
           capacity: input.capacity,
           price: input.price,
           quantity: input.quantity,
           total_price: input.total_price,
           status: "Menunggu Konfirmasi",
-          origin_address: newOrder.origin_address,
-          destination_address: newOrder.destination_address,
-          notes: newOrder.notes,
+          origin_address: originAddress,
+          destination_address: destinationAddress,
+          notes: notes ?? null,
         },
       ])
       .select()
       .single();
 
     if (error) {
-      console.warn("Gagal menyimpan ke Supabase, menyimpan ke cache lokal:", error.message);
-      localOrderMemoryStore.unshift(newOrder);
-      return newOrder;
+      throw new Error(`Gagal menyimpan pesanan ke cloud: ${error.message}`);
     }
 
     return data as TruckOrder;
   }
 
-  localOrderMemoryStore.unshift(newOrder);
+  const newOrder: TruckOrder = {
+    id: `ord-${Date.now()}`,
+    truck_name: input.truck_name,
+    capacity: input.capacity,
+    price: input.price,
+    quantity: input.quantity,
+    total_price: input.total_price,
+    status: "Menunggu Konfirmasi",
+    origin_address: originAddress,
+    destination_address: destinationAddress,
+    notes,
+    created_at: new Date().toISOString(),
+  };
+
+  const current = await readLocalOrders();
+  await writeLocalOrders([newOrder, ...current]);
   return newOrder;
 }
 
 /**
- * Memperbarui status pesanan (misal Pembatalan Pesanan oleh pengguna).
+ * UPDATE: Memperbarui detail atau status pesanan pada Supabase Database.
+ * Mengembalikan hasil terstruktur beserta baris terbaru.
+ */
+export async function updateOrder(
+  orderId: string,
+  patch: UpdateOrderInput
+): Promise<OrderMutationResult<TruckOrder>> {
+  if (supabase) {
+    const cleanPatch: Record<string, unknown> = {};
+    if (patch.quantity !== undefined) cleanPatch.quantity = patch.quantity;
+    if (patch.total_price !== undefined)
+      cleanPatch.total_price = patch.total_price;
+    if (patch.status !== undefined) cleanPatch.status = patch.status;
+    if (patch.origin_address !== undefined)
+      cleanPatch.origin_address = patch.origin_address.trim();
+    if (patch.destination_address !== undefined)
+      cleanPatch.destination_address = patch.destination_address.trim();
+    if (patch.notes !== undefined) cleanPatch.notes = patch.notes.trim() || null;
+
+    const { data, error } = await supabase
+      .from("orders")
+      .update(cleanPatch)
+      .eq("id", orderId)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+
+    if (!data) {
+      return {
+        ok: false,
+        error:
+          "Pesanan tidak ditemukan atau Anda tidak memiliki izin UPDATE (RLS).",
+      };
+    }
+
+    return { ok: true, data: data as TruckOrder };
+  }
+
+  const localOrders = await readLocalOrders();
+  const idx = localOrders.findIndex((o) => o.id === orderId);
+  if (idx === -1) {
+    return { ok: false, error: "Pesanan tidak ditemukan di penyimpanan lokal." };
+  }
+
+  const updated: TruckOrder = {
+    ...localOrders[idx],
+    ...patch,
+  };
+  localOrders[idx] = updated;
+  await writeLocalOrders(localOrders);
+  return { ok: true, data: updated };
+}
+
+/**
+ * UPDATE Status: Shortcut untuk memperbarui status pesanan (misal Pembatalan / Pengiriman / Selesai).
  */
 export async function updateOrderStatus(
   orderId: string,
   newStatus: OrderStatus
-): Promise<boolean> {
-  if (supabase) {
-    const { error } = await supabase
-      .from("orders")
-      .update({ status: newStatus })
-      .eq("id", orderId);
-
-    if (error) {
-      console.warn("Gagal mengupdate status di Supabase:", error.message);
-      // Update lokal jika cloud gagal
-      const found = localOrderMemoryStore.find((o) => o.id === orderId);
-      if (found) found.status = newStatus;
-      return true;
-    }
-
-    return true;
-  }
-
-  const found = localOrderMemoryStore.find((o) => o.id === orderId);
-  if (found) {
-    found.status = newStatus;
-    return true;
-  }
-  return false;
+): Promise<OrderMutationResult<TruckOrder>> {
+  return updateOrder(orderId, { status: newStatus });
 }
 
 /**
- * Menghapus pesanan dari riwayat (DELETE).
+ * DELETE: Menghapus pesanan secara permanen dari Supabase Database.
  */
-export async function deleteOrder(orderId: string): Promise<boolean> {
+export async function deleteOrder(
+  orderId: string
+): Promise<OrderMutationResult<null>> {
   if (supabase) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("orders")
       .delete()
-      .eq("id", orderId);
+      .eq("id", orderId)
+      .select("id");
 
     if (error) {
-      console.warn("Gagal menghapus pesanan di Supabase:", error.message);
-      const index = localOrderMemoryStore.findIndex((o) => o.id === orderId);
-      if (index !== -1) localOrderMemoryStore.splice(index, 1);
-      return true;
+      return { ok: false, error: error.message };
     }
 
-    return true;
+    if (!data || data.length === 0) {
+      return {
+        ok: false,
+        error:
+          "Pesanan tidak ditemukan atau tidak memiliki izin DELETE (periksa kebijakan RLS).",
+      };
+    }
+
+    return { ok: true, data: null };
   }
 
-  const index = localOrderMemoryStore.findIndex((o) => o.id === orderId);
-  if (index !== -1) {
-    localOrderMemoryStore.splice(index, 1);
-    return true;
+  const localOrders = await readLocalOrders();
+  const filtered = localOrders.filter((o) => o.id !== orderId);
+  if (filtered.length === localOrders.length) {
+    return { ok: false, error: "Pesanan tidak ditemukan." };
   }
-  return false;
+  await writeLocalOrders(filtered);
+  return { ok: true, data: null };
 }

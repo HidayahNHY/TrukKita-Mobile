@@ -2,11 +2,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useAppTheme } from "./_layout";
@@ -41,7 +41,15 @@ export default function DetailScreen() {
   );
 
   const [jumlahPesanan, setJumlahPesanan] = useState(1);
+  const [originAddress, setOriginAddress] = useState(
+    "Gudang Logistik Pusat TrukKita, Malang"
+  );
+  const [destinationAddress, setDestinationAddress] = useState(
+    "Jl. Soekarno Hatta No. 9, Lowokwaru, Malang"
+  );
+  const [notes, setNotes] = useState("");
   const [isOrdering, setIsOrdering] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const totalHarga = detail.price * jumlahPesanan;
   const colors = {
@@ -52,11 +60,19 @@ export default function DetailScreen() {
     primary: "#C62828",
     border: isDark ? "#383838" : "#E2E8F0",
     soft: isDark ? "#2A2A2A" : "#F1F5F9",
+    inputBg: isDark ? "#141414" : "#F8FAFC",
   };
   const formatRupiah = (nominal: number) =>
     `Rp${nominal.toLocaleString("id-ID")}`;
 
   const handlePesan = async () => {
+    setErrorMessage(null);
+
+    if (!destinationAddress.trim()) {
+      setErrorMessage("Alamat tujuan pengiriman wajib diisi.");
+      return;
+    }
+
     setIsOrdering(true);
     try {
       const order = await createOrder(
@@ -66,6 +82,9 @@ export default function DetailScreen() {
           price: detail.price,
           quantity: jumlahPesanan,
           total_price: totalHarga,
+          origin_address: originAddress.trim(),
+          destination_address: destinationAddress.trim(),
+          notes: notes.trim() || undefined,
         },
         auth.user?.id
       );
@@ -80,10 +99,11 @@ export default function DetailScreen() {
           total: String(order.total_price),
         },
       });
-    } catch {
-      Alert.alert(
-        "Gagal Memesan",
-        "Terjadi kesalahan saat memproses pesanan Anda."
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Terjadi kesalahan saat memproses pesanan Anda."
       );
     } finally {
       setIsOrdering(false);
@@ -94,13 +114,9 @@ export default function DetailScreen() {
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
     >
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: isDark ? "#1E293B" : "#1E293B" },
-        ]}
-      >
+      <View style={styles.header}>
         <Text style={styles.ikon}>🚛</Text>
         <Text style={styles.judul}>{detail.name}</Text>
         <Text style={styles.subjudul}>Detail Pilihan Truk TrukKita</Text>
@@ -139,7 +155,7 @@ export default function DetailScreen() {
         <View style={[styles.garis, { backgroundColor: colors.border }]} />
 
         <Text style={[styles.label, { color: colors.secondary }]}>
-          Jumlah Pesanan
+          Jumlah Armada (Unit)
         </Text>
         <View style={styles.jumlahContainer}>
           <Pressable
@@ -176,15 +192,78 @@ export default function DetailScreen() {
         </View>
 
         <Text style={[styles.label, { color: colors.secondary }]}>
-          Total Harga
+          Lokasi Muat / Gudang Asal
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          value={originAddress}
+          onChangeText={setOriginAddress}
+          placeholder="Masukkan lokasi muat..."
+          placeholderTextColor={colors.secondary}
+        />
+
+        <Text style={[styles.label, { color: colors.secondary }]}>
+          Alamat Tujuan Pengiriman
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          value={destinationAddress}
+          onChangeText={setDestinationAddress}
+          placeholder="Masukkan alamat tujuan konsumen..."
+          placeholderTextColor={colors.secondary}
+        />
+
+        <Text style={[styles.label, { color: colors.secondary }]}>
+          Catatan Muatan (Opsional)
+        </Text>
+        <TextInput
+          style={[
+            styles.input,
+            styles.textArea,
+            {
+              backgroundColor: colors.inputBg,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+          value={notes}
+          onChangeText={setNotes}
+          placeholder="Contoh: 5 ton pasir, butuh terpal penutup"
+          placeholderTextColor={colors.secondary}
+          multiline
+          numberOfLines={2}
+        />
+
+        <Text style={[styles.label, { color: colors.secondary }]}>
+          Total Biaya
         </Text>
         <Text style={[styles.total, { color: colors.primary }]}>
           {formatRupiah(totalHarga)}
         </Text>
         <Text style={[styles.catatan, { color: colors.secondary }]}>
-          Pesanan akan disimpan langsung ke basis data cloud Supabase yang
-          dilindungi oleh Row Level Security (RLS).
+          Pesanan akan disimpan melalui operasi INSERT ke basis data cloud
+          Supabase dengan perlindungan Row Level Security (RLS).
         </Text>
+
+        {errorMessage && (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </View>
+        )}
 
         <Pressable
           accessibilityRole="button"
@@ -195,7 +274,9 @@ export default function DetailScreen() {
           {isOrdering ? (
             <ActivityIndicator color="#FFFFFF" size="small" />
           ) : (
-            <Text style={styles.teksTombolPesan}>Lanjutkan Pesanan (Cloud)</Text>
+            <Text style={styles.teksTombolPesan}>
+              Buat Pesanan Sekarang (INSERT Cloud)
+            </Text>
           )}
         </Pressable>
 
@@ -215,11 +296,11 @@ export default function DetailScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { paddingBottom: 24 },
-  header: { padding: 30, alignItems: "center" },
-  ikon: { fontSize: 60, marginBottom: 10 },
+  content: { paddingBottom: 28 },
+  header: { backgroundColor: "#1E293B", padding: 28, alignItems: "center" },
+  ikon: { fontSize: 56, marginBottom: 8 },
   judul: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: "bold",
     color: "#FFFFFF",
     textAlign: "center",
@@ -227,19 +308,19 @@ const styles = StyleSheet.create({
   subjudul: {
     fontSize: 14,
     color: "#CBD5E1",
-    marginTop: 8,
+    marginTop: 6,
     textAlign: "center",
   },
-  card: { margin: 20, padding: 22, borderRadius: 16, borderWidth: 1 },
-  label: { fontSize: 13, marginTop: 14 },
-  nilai: { fontSize: 18, fontWeight: "bold", marginTop: 5 },
-  harga: { fontSize: 19, fontWeight: "bold", marginTop: 5 },
-  garis: { height: 1, marginVertical: 18 },
+  card: { margin: 16, padding: 20, borderRadius: 16, borderWidth: 1 },
+  label: { fontSize: 13, marginTop: 14, fontWeight: "600" },
+  nilai: { fontSize: 17, fontWeight: "bold", marginTop: 4 },
+  harga: { fontSize: 19, fontWeight: "bold", marginTop: 4 },
+  garis: { height: 1, marginVertical: 16 },
   jumlahContainer: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 12,
-    marginBottom: 8,
+    marginTop: 10,
+    marginBottom: 4,
   },
   tombolJumlah: {
     width: 44,
@@ -251,14 +332,35 @@ const styles = StyleSheet.create({
   },
   teksTombolJumlah: { fontSize: 24, fontWeight: "bold" },
   jumlah: { fontSize: 20, fontWeight: "bold", marginHorizontal: 25 },
+  input: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    marginTop: 6,
+  },
+  textArea: {
+    minHeight: 68,
+    textAlignVertical: "top",
+  },
   total: { fontSize: 25, fontWeight: "bold", marginTop: 5 },
-  catatan: { fontSize: 12, lineHeight: 18, marginTop: 12 },
+  catatan: { fontSize: 12, lineHeight: 18, marginTop: 10 },
+  errorBox: {
+    marginTop: 14,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: "#FEE2E2",
+    borderWidth: 1,
+    borderColor: "#FCA5A5",
+  },
+  errorText: { color: "#991B1B", fontSize: 13, fontWeight: "600" },
   tombolPesan: {
     backgroundColor: "#C62828",
     padding: 15,
     borderRadius: 10,
     alignItems: "center",
-    marginTop: 25,
+    marginTop: 20,
   },
   tombolDisabled: {
     opacity: 0.6,
