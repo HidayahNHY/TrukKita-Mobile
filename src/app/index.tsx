@@ -1,5 +1,5 @@
 
-import React, { useRef, useState } from "react";
+import React, { type ComponentRef, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -53,7 +53,7 @@ export default function HomeScreen() {
   const { themeMode } = useAppTheme();
   const isDark = themeMode === "dark";
 
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const [sectionPosition, setSectionPosition] = useState(0);
   const [statusOffset, setStatusOffset] = useState(0);
