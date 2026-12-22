@@ -1,6 +1,14 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import {
+  DarkTheme,
+  DefaultTheme,
+  Stack,
+  ThemeProvider,
+  useRouter,
+} from "expo-router";
 
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+
+import * as Notifications from "expo-notifications";
 
 import {
   ActivityIndicator,
@@ -12,8 +20,8 @@ import {
   View,
 } from "react-native";
 
-import { AuthProvider, useAuth } from "../contexts/AuthContext";
 import SecureVaultDemo from "../components/SecureVaultDemo";
+import { AuthProvider, useAuth } from "../contexts/AuthContext";
 
 // Tipe tema aplikasi
 type ThemeMode = "light" | "dark";
@@ -35,11 +43,59 @@ export const useAppTheme = () => useContext(ThemeContext);
 
 function AppLayout() {
   const auth = useAuth();
+  const router = useRouter();
+
   const [themeMode, setThemeMode] = useState<ThemeMode>("light");
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [showVaultDemo, setShowVaultDemo] = useState(false);
   const [signOutError, setSignOutError] = useState("");
   const [isSigningOut, setIsSigningOut] = useState(false);
+
+  // Mencegah satu respons notifikasi diproses dua kali
+  const handledNotificationId = useRef<string | null>(null);
+
+  // LISTENER KETIKA NOTIFIKASI DIKETUK
+  useEffect(() => {
+    const handleNotificationResponse = (
+      response: Notifications.NotificationResponse,
+    ) => {
+      const notificationId = response.notification.request.identifier;
+
+      if (handledNotificationId.current === notificationId) {
+        return;
+      }
+
+      handledNotificationId.current = notificationId;
+
+      const targetScreen = response.notification.request.content.data?.screen;
+
+      if (targetScreen === "riwayat") {
+        router.push("/riwayat");
+      }
+
+      void Notifications.clearLastNotificationResponseAsync();
+    };
+
+    // Mendengarkan ketukan notifikasi saat aplikasi berjalan
+    const subscription = Notifications.addNotificationResponseReceivedListener(
+      handleNotificationResponse,
+    );
+
+    // Memeriksa notifikasi yang membuka aplikasi dari keadaan tertutup
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (response) {
+          handleNotificationResponse(response);
+        }
+      })
+      .catch((error) => {
+        console.warn("Gagal membaca respons notifikasi:", error);
+      });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [router]);
 
   const isDark = themeMode === "dark";
 
@@ -139,6 +195,18 @@ function AppLayout() {
               options={{ title: "Upload & Baca Bukti Dokumen" }}
             />
             <Stack.Screen name="explore" options={{ title: "Jelajahi" }} />
+
+            {/* HALAMAN INFORMASI PERANGKAT */}
+            <Stack.Screen
+              name="perangkat"
+              options={{ title: "Informasi Perangkat" }}
+            />
+
+            {/* HALAMAN NOTIFIKASI */}
+            <Stack.Screen
+              name="notifikasi"
+              options={{ title: "Pusat Notifikasi" }}
+            />
           </Stack.Protected>
         </Stack>
 
@@ -220,9 +288,11 @@ function AppLayout() {
                 <Text style={[styles.accountText, { color: colors.secondary }]}>
                   Masuk sebagai {auth.user?.email}
                 </Text>
+
                 {signOutError !== "" && (
                   <Text style={styles.signOutError}>{signOutError}</Text>
                 )}
+
                 <Pressable
                   accessibilityRole="button"
                   disabled={isSigningOut}
@@ -242,7 +312,9 @@ function AppLayout() {
                   onPress={() => setShowVaultDemo((prev) => !prev)}
                 >
                   <Text style={styles.vaultToggleText}>
-                    {showVaultDemo ? "Sembunyikan Demo Codelab 1" : "🔐 Uji Codelab 1 (Secure Vault)"}
+                    {showVaultDemo
+                      ? "Sembunyikan Demo Codelab 1"
+                      : "🔐 Uji Codelab 1 (Secure Vault)"}
                   </Text>
                 </Pressable>
 

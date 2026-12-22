@@ -47,3 +47,6 @@ example
 .env
 .env.*
 !.env.example
+
+# Firebase Admin SDK - PRIVATE KEY
+trukkita-mobile-787d6-firebase-adminsdk-fbsvc-35f232d6cc.json

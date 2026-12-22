@@ -1,13 +1,6 @@
-
-import React, { type ComponentRef, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  ScrollView,
-} from "react-native";
 import { router } from "expo-router";
+import { type ComponentRef, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useAppTheme } from "./_layout";
 
 type Truck = {
@@ -102,19 +95,11 @@ export default function HomeScreen() {
   return (
     <ScrollView
       ref={scrollViewRef}
-      style={[
-        styles.container,
-        { backgroundColor: colors.background },
-      ]}
+      style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={styles.content}
     >
       {/* HERO */}
-      <View
-        style={[
-          styles.hero,
-          { backgroundColor: colors.primary },
-        ]}
-      >
+      <View style={[styles.hero, { backgroundColor: colors.primary }]}>
         <Text style={styles.logo}>🚚 TrukKita</Text>
 
         <Text style={styles.heroTitle}>
@@ -126,46 +111,29 @@ export default function HomeScreen() {
           tanah, dan berbagai material lainnya.
         </Text>
 
-        <Pressable
-          style={styles.heroButton}
-          onPress={scrollKeStatus}
-        >
-          <Text style={styles.heroButtonText}>
-            Pesan Sekarang
-          </Text>
+        <Pressable style={styles.heroButton} onPress={scrollKeStatus}>
+          <Text style={styles.heroButtonText}>Pesan Sekarang</Text>
         </Pressable>
       </View>
 
       {/* PILIHAN ARMADA */}
       <View
         style={styles.section}
-        onLayout={(event) =>
-          setSectionPosition(event.nativeEvent.layout.y)
-        }
+        onLayout={(event) => setSectionPosition(event.nativeEvent.layout.y)}
       >
-        <Text
-          style={[
-            styles.sectionTitle,
-            { color: colors.text },
-          ]}
-        >
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>
           Pilihan Armada
         </Text>
 
         <Text
-          style={[
-            styles.sectionDescription,
-            { color: colors.secondaryText },
-          ]}
+          style={[styles.sectionDescription, { color: colors.secondaryText }]}
         >
           Pilih jenis truk sesuai kapasitas muatan.
         </Text>
 
         {/* STATUS PILIHAN */}
         <View
-          onLayout={(event) =>
-            setStatusOffset(event.nativeEvent.layout.y)
-          }
+          onLayout={(event) => setStatusOffset(event.nativeEvent.layout.y)}
           style={[
             styles.statusCard,
             {
@@ -174,21 +142,11 @@ export default function HomeScreen() {
             },
           ]}
         >
-          <Text
-            style={[
-              styles.statusTitle,
-              { color: colors.primary },
-            ]}
-          >
+          <Text style={[styles.statusTitle, { color: colors.primary }]}>
             Status Pilihan
           </Text>
 
-          <Text
-            style={[
-              styles.statusText,
-              { color: colors.text },
-            ]}
-          >
+          <Text style={[styles.statusText, { color: colors.text }]}>
             {statusPilihan}
           </Text>
         </View>
@@ -215,18 +173,11 @@ export default function HomeScreen() {
                   { backgroundColor: colors.soft },
                 ]}
               >
-                <Text style={styles.truckIcon}>
-                  {truck.icon}
-                </Text>
+                <Text style={styles.truckIcon}>{truck.icon}</Text>
               </View>
 
               <View style={styles.truckInfo}>
-                <Text
-                  style={[
-                    styles.truckName,
-                    { color: colors.text },
-                  ]}
-                >
+                <Text style={[styles.truckName, { color: colors.text }]}>
                   {truck.name}
                 </Text>
 
@@ -242,29 +193,18 @@ export default function HomeScreen() {
             </View>
 
             <View
-              style={[
-                styles.cardDivider,
-                { backgroundColor: colors.border },
-              ]}
+              style={[styles.cardDivider, { backgroundColor: colors.border }]}
             />
 
             <View style={styles.truckFooter}>
               <View>
                 <Text
-                  style={[
-                    styles.priceLabel,
-                    { color: colors.secondaryText },
-                  ]}
+                  style={[styles.priceLabel, { color: colors.secondaryText }]}
                 >
                   Harga per pesanan
                 </Text>
 
-                <Text
-                  style={[
-                    styles.truckPrice,
-                    { color: colors.primary },
-                  ]}
-                >
+                <Text style={[styles.truckPrice, { color: colors.primary }]}>
                   {formatRupiah(truck.price)}
                 </Text>
               </View>
@@ -273,9 +213,7 @@ export default function HomeScreen() {
                 style={styles.chooseButton}
                 onPress={() => bukaDetail(truck)}
               >
-                <Text style={styles.chooseButtonText}>
-                  Pilih
-                </Text>
+                <Text style={styles.chooseButtonText}>Pilih</Text>
               </Pressable>
             </View>
           </View>
@@ -292,12 +230,7 @@ export default function HomeScreen() {
           ]}
           onPress={() => router.push("/riwayat")}
         >
-          <Text
-            style={[
-              styles.historyButtonText,
-              { color: colors.text },
-            ]}
-          >
+          <Text style={[styles.historyButtonText, { color: colors.text }]}>
             📋 Lihat Riwayat Pesanan
           </Text>
         </Pressable>
@@ -307,9 +240,7 @@ export default function HomeScreen() {
           style={styles.trackingButton}
           onPress={() => router.push("/rute")}
         >
-          <Text style={styles.trackingButtonText}>
-            🚚 Pemantauan Rute Truk
-          </Text>
+          <Text style={styles.trackingButtonText}>🚚 Pemantauan Rute Truk</Text>
         </Pressable>
 
         {/* PEMANTAUAN PENGIRIMAN GPS REALTIME */}
@@ -363,25 +294,35 @@ export default function HomeScreen() {
             📄 Upload & Baca Bukti Dokumen ke Penjual
           </Text>
         </Pressable>
+
+        {/* INFORMASI PERANGKAT - EXPO DEVICE */}
+        <Pressable
+          style={styles.deviceButton}
+          onPress={() => router.push("/perangkat")}
+        >
+          <Text style={styles.deviceButtonText}>
+            📱 Informasi Perangkat (Expo Device)
+          </Text>
+        </Pressable>
+
+        {/* PUSAT NOTIFIKASI - MODUL 6 */}
+        <Pressable
+          style={styles.notificationButton}
+          onPress={() => router.push("/notifikasi")}
+        >
+          <Text style={styles.notificationButtonText}>
+            🔔 Pusat Notifikasi (Modul 6)
+          </Text>
+        </Pressable>
       </View>
 
       {/* FOOTER */}
       <View style={styles.footer}>
-        <Text
-          style={[
-            styles.footerTitle,
-            { color: colors.text },
-          ]}
-        >
+        <Text style={[styles.footerTitle, { color: colors.text }]}>
           TrukKita
         </Text>
 
-        <Text
-          style={[
-            styles.footerText,
-            { color: colors.secondaryText },
-          ]}
-        >
+        <Text style={[styles.footerText, { color: colors.secondaryText }]}>
           Solusi transportasi material yang praktis dan mudah.
         </Text>
       </View>
@@ -579,6 +520,30 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   documentButtonText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "bold",
+  },
+  deviceButton: {
+    backgroundColor: "#2563EB",
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 12,
+  },
+  deviceButtonText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "bold",
+  },
+  notificationButton: {
+    backgroundColor: "#C62828",
+    padding: 16,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 12,
+  },
+  notificationButtonText: {
     color: "#FFFFFF",
     fontSize: 15,
     fontWeight: "bold",
