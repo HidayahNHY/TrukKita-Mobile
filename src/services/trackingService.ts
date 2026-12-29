@@ -1,4 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Location from "expo-location";
+import { Platform } from "react-native";
 import type {
   MapCoordinate,
   OsrmRouteResponse,
@@ -6,6 +8,43 @@ import type {
   TrackingTimelineEvent,
 } from "@/types/tracking";
 import { supabase } from "./supabase";
+
+export interface PangkalanPreset {
+  id: string;
+  name: string;
+  address: string;
+  coordinate: MapCoordinate;
+}
+
+export const PANGKALAN_PRESETS: PangkalanPreset[] = [
+  {
+    id: "arjosari",
+    name: "Pangkalan Terminal Arjosari",
+    address: "Terminal Arjosari, Blimbing, Kota Malang",
+    coordinate: { latitude: -7.9346, longitude: 112.6584 },
+  },
+  {
+    id: "gadang",
+    name: "Pangkalan Pasar Induk Gadang",
+    address: "Pasar Induk Gadang, Sukun, Kota Malang",
+    coordinate: { latitude: -8.0124, longitude: 112.6295 },
+  },
+  {
+    id: "landungsari",
+    name: "Pangkalan Terminal Landungsari",
+    address: "Terminal Landungsari, Dau, Malang",
+    coordinate: { latitude: -7.9261, longitude: 112.5968 },
+  },
+  {
+    id: "singosari",
+    name: "Pangkalan Depo Logistik Singosari",
+    address: "Jl. Raya Singosari, Kab. Malang",
+    coordinate: { latitude: -7.8965, longitude: 112.6682 },
+  },
+];
+
+export const DEFAULT_PANGKALAN_COORD: MapCoordinate =
+  PANGKALAN_PRESETS[0].coordinate;
 
 export const TRUCK_START: MapCoordinate = {
   latitude: -7.9826,
@@ -51,6 +90,25 @@ export function calculateDistanceKm(
   const h =
     sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLon * sinDLon;
   return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+/**
+ * Menginterpolasi beberapa titik koordinat lurus bila API OSRM sedang tidak terjangkau.
+ */
+export function buildInterpolatedPath(
+  start: MapCoordinate,
+  end: MapCoordinate,
+  steps = 12
+): MapCoordinate[] {
+  const points: MapCoordinate[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    points.push({
+      latitude: start.latitude + (end.latitude - start.latitude) * t,
+      longitude: start.longitude + (end.longitude - start.longitude) * t,
+    });
+  }
+  return points;
 }
 
 /**
@@ -106,8 +164,97 @@ export async function fetchTrackingRoute(
 }
 
 /**
- * Pembungkus Promise (.then() / resolve / reject) untuk Modul 3 & 5.
+ * Mengambil dua segmen rute:
+ * - leg1: Pangkalan -> Lokasi Pengambilan Barang (Gudang Asal)
+ * - leg2: Lokasi Pengambilan Barang -> Alamat Tujuan Konsumen
  */
+export async function fetchMultiLegRoute(
+  pangkalan: MapCoordinate,
+  pickupOrigin: MapCoordinate,
+  customerDest: MapCoordinate
+): Promise<{ leg1: TrackingRoute; leg2: TrackingRoute }> {
+  const loadLeg = async (a: MapCoordinate, b: MapCoordinate): Promise<TrackingRoute> => {
+    if (calculateDistanceKm(a, b) < 0.05) {
+      return {
+        coordinates: [a, b],
+        distanceKm: 0.05,
+        durationMinutes: 1,
+        source: "SIMULASI",
+      };
+    }
+    try {
+      return await fetchTrackingRoute(a, b);
+    } catch {
+      const dist = calculateDistanceKm(a, b);
+      return {
+        coordinates: buildInterpolatedPath(a, b, 14),
+        distanceKm: dist,
+        durationMinutes: Math.max(2, Math.round((dist / 35) * 60)),
+        source: "SIMULASI",
+      };
+    }
+  };
+
+  const [leg1, leg2] = await Promise.all([
+    loadLeg(pangkalan, pickupOrigin),
+    loadLeg(pickupOrigin, customerDest),
+  ]);
+
+  return { leg1, leg2 };
+}
+
+/**
+ * Mengubah koordinat peta menjadi teks alamat yang mudah dibaca.
+ */
+export async function reverseGeocodeCoordinate(
+  coord: MapCoordinate
+): Promise<string> {
+  if (Platform.OS !== "web") {
+    try {
+      const results = await Location.reverseGeocodeAsync({
+        latitude: coord.latitude,
+        longitude: coord.longitude,
+      });
+      if (results.length > 0) {
+        const place = results[0];
+        const parts = [
+          place.street || place.name,
+          place.district || place.subregion,
+          place.city,
+          place.region,
+        ].filter(Boolean);
+        if (parts.length > 0) {
+          return parts.join(", ");
+        }
+      }
+    } catch {
+      // Lanjut ke Nominatim / fallback koordinat
+    }
+  }
+
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${coord.latitude}&lon=${coord.longitude}`,
+      {
+        headers: {
+          "Accept-Language": "id",
+        },
+      }
+    );
+    if (res.ok) {
+      const json = (await res.json()) as { display_name?: string };
+      if (json.display_name) {
+        const shortParts = json.display_name.split(",").slice(0, 4).join(",").trim();
+        if (shortParts) return shortParts;
+      }
+    }
+  } catch {
+    // Fallback ke koordinat terformat
+  }
+
+  return `Titik Peta (${coord.latitude.toFixed(5)}, ${coord.longitude.toFixed(5)})`;
+}
+
 export function fetchTrackingRouteWithPromise(
   origin: MapCoordinate = TRUCK_START,
   destination: MapCoordinate = CUSTOMER_DESTINATION
@@ -129,7 +276,6 @@ export function readableTrackingError(error: unknown): string {
   return "Rute tidak dapat diambil. Aplikasi memakai rute cadangan.";
 }
 
-/** Menyimpan checkpoint GPS pelacakan ke Supabase (jika tabel tersedia) dan cache lokal. */
 export async function saveTrackingCheckpoint(
   orderId: string,
   event: Omit<TrackingTimelineEvent, "id" | "timestamp">,
@@ -157,7 +303,7 @@ export async function saveTrackingCheckpoint(
         },
       ]);
     } catch {
-      // Tetap lanjut ke penyimpanan lokal jika tabel belum dideploy di Supabase
+      // Tetap lanjut ke penyimpanan lokal
     }
   }
 

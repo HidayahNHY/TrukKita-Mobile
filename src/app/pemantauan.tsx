@@ -1,8 +1,10 @@
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, Polyline, type Region } from "react-native-maps";
 import { LiveTrackingPanel } from "@/components/LiveTrackingPanel";
+import { OsmFallbackMap } from "@/components/OsmFallbackMap";
 import { useTruckTracking } from "@/hooks/useTruckTracking";
 
 const INITIAL_REGION: Region = {
@@ -37,6 +39,16 @@ export default function PemantauanScreen() {
   const mapRef = useRef<MapView>(null);
   const [mapReady, setMapReady] = useState(false);
 
+  // Android Development Build / APK tanpa Google Maps API Key akan crash bila merender MapView.
+  // Expo Go menyediakan key bawaan, dan iOS memakai Apple Maps secara default.
+  const isExpoGo =
+    Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+  const hasAndroidGoogleMapsKey = Boolean(
+    Constants.expoConfig?.android?.config?.googleMaps?.apiKey
+  );
+  const useNativeGoogleMap =
+    Platform.OS === "ios" || isExpoGo || hasAndroidGoogleMapsKey;
+
   // Hitung jalur sudah dilewati vs jalur tersisa
   const { passedPath, remainingPath } = useMemo(() => {
     const coords = tracking.routeCoordinates;
@@ -57,15 +69,15 @@ export default function PemantauanScreen() {
   }, [tracking.routeCoordinates, tracking.progressPercent]);
 
   useEffect(() => {
-    if (mapReady && tracking.routeCoordinates.length > 1) {
+    if (useNativeGoogleMap && mapReady && tracking.routeCoordinates.length > 1) {
       mapRef.current?.fitToCoordinates(tracking.routeCoordinates, {
         edgePadding: { top: 45, right: 42, bottom: 45, left: 42 },
         animated: true,
       });
     }
-  }, [mapReady, tracking.routeCoordinates]);
+  }, [useNativeGoogleMap, mapReady, tracking.routeCoordinates]);
 
-  const mapSlot = (
+  const mapSlot = useNativeGoogleMap ? (
     <MapView
       ref={mapRef}
       style={styles.map}
@@ -122,6 +134,15 @@ export default function PemantauanScreen() {
         </View>
       </Marker>
     </MapView>
+  ) : (
+    <OsmFallbackMap
+      routeCoordinates={tracking.routeCoordinates}
+      originCoord={tracking.originCoord}
+      destinationCoord={tracking.destinationCoord}
+      truckPosition={tracking.truckPosition}
+      truckName={tracking.truckName}
+      progressPercent={tracking.progressPercent}
+    />
   );
 
   return <LiveTrackingPanel tracking={tracking} mapSlot={mapSlot} />;

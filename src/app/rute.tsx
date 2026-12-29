@@ -1,9 +1,7 @@
-// ======================================================
 // HALAMAN PEMANTAUAN RUTE TRUK
-// MODUL 3 - ASYNCHRONOUS PROGRAMMING & API
-// ======================================================
+// MODUL 3 - PENERAPAN ASYNCHRONOUS PROGRAMMING & API
 
-import React, { useState } from "react";
+import { useState } from "react";
 
 import {
   ActivityIndicator,
@@ -64,7 +62,7 @@ export default function RuteScreen() {
       setError(
         err instanceof Error
           ? err.message
-          : "Terjadi kesalahan saat mengambil data rute."
+          : "Terjadi kesalahan saat mengambil data rute.",
       );
     } finally {
       setLoading(false);
@@ -203,9 +201,7 @@ export default function RuteScreen() {
             Estimasi Durasi
           </Text>
 
-          <Text style={styles.resultValue}>
-            {formatDurasi(route.duration)}
-          </Text>
+          <Text style={styles.resultValue}>{formatDurasi(route.duration)}</Text>
 
           <Text style={[styles.infoText, { color: colors.secondary }]}>
             Data dihitung berdasarkan rute jalan yang tersedia pada layanan

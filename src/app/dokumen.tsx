@@ -18,6 +18,7 @@ import {
 import { useAppTheme } from "./_layout";
 import { MediaVideoPlayer } from "../components/MediaVideoPlayer";
 import { useAuth } from "../contexts/AuthContext";
+import { notifyAdminsOfUserActivity } from "../services/adminControlService";
 import {
   deleteOrderDocument,
   fetchOrderDocuments,
@@ -27,6 +28,7 @@ import {
   readDocumentTextContent,
   uploadOrderDocument,
 } from "../services/documentService";
+import { sendInstantNotification } from "../services/notificationService";
 import { fetchOrders, type TruckOrder } from "../services/orderService";
 import { triggerHaptic } from "../utils/haptics";
 
@@ -251,6 +253,26 @@ export default function DokumenScreen() {
       setDocuments((prev) => [saved, ...prev]);
       setPickedAsset(null);
       setNotes("");
+      void notifyAdminsOfUserActivity({
+        actorUserId: auth.user?.id,
+        actorEmail: auth.user?.email ?? undefined,
+        orderId: saved.order_id,
+        title: `Dokumen Bukti Baru (${saved.category})`,
+        body: `${auth.user?.email || "Pelanggan"} mengunggah "${saved.file_name}" untuk armada ${saved.truck_name}.`,
+        eventType: "document_uploaded",
+        screen: "/admin",
+      });
+      void sendInstantNotification({
+        title: "Bukti Dokumen Terkirim ke Penjual",
+        body: `${saved.category}: "${saved.file_name}" berhasil dikirim untuk armada ${saved.truck_name}.`,
+        channelId: "orders_docs",
+        data: {
+          screen: "/dokumen",
+          orderId: saved.order_id,
+          truckName: saved.truck_name,
+          eventType: "document_uploaded",
+        },
+      });
       await triggerHaptic("success");
       setStatusMessage(
         `✅ Bukti "${saved.file_name}" berhasil dikirim ke penjual & tersimpan!`

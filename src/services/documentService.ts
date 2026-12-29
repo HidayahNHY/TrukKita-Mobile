@@ -197,6 +197,28 @@ export async function uploadOrderDocument(
   return newDoc;
 }
 
+export async function verifyOrderDocumentStatus(
+  docId: string,
+  sellerStatus: "Terkirim ke Penjual" | "Diverifikasi Penjual" = "Diverifikasi Penjual"
+): Promise<boolean> {
+  if (supabase) {
+    try {
+      await supabase
+        .from("order_documents")
+        .update({ seller_status: sellerStatus })
+        .eq("id", docId);
+    } catch {
+      // Abaikan jika kolom/policy belum dideploy
+    }
+  }
+  const current = await readLocalDocuments();
+  const next = current.map((d) =>
+    d.id === docId ? { ...d, seller_status: sellerStatus } : d
+  );
+  await writeLocalDocuments(next);
+  return true;
+}
+
 export async function deleteOrderDocument(docId: string): Promise<boolean> {
   if (supabase) {
     try {

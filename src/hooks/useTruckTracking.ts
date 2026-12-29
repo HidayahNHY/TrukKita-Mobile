@@ -23,6 +23,11 @@ import type {
   TrackingRoute,
   TrackingTimelineEvent,
 } from "@/types/tracking";
+import {
+  cancelOrderReminder,
+  notifyDeliveryCompletedAndScheduleUnboxing,
+  sendInstantNotification,
+} from "@/services/notificationService";
 import { triggerHaptic } from "@/utils/haptics";
 
 export type DeliveryStage = {
@@ -364,6 +369,7 @@ export function useTruckTracking({
             pct
           );
         } else if (pct >= 70 && pct < 100) {
+          const alreadyNearby = recordedMilestonesRef.current.has("nearby-70");
           void appendTimelineEvent(
             "nearby-70",
             "Armada Mendekati Lokasi Konsumen",
@@ -371,6 +377,19 @@ export function useTruckTracking({
             pos,
             pct
           );
+          if (!alreadyNearby) {
+            void sendInstantNotification({
+              title: "Truk TrukKita Hampir Sampai (< 1 km)!",
+              body: `Armada ${selectedOrder?.truck_name || initialTruckName || "Fuso"} mendekati lokasi Anda. Siapkan area bongkar muat.`,
+              channelId: "tracking_alerts",
+              data: {
+                screen: "/pemantauan",
+                orderId: selectedOrderId,
+                truckName: selectedOrder?.truck_name || initialTruckName || "Fuso",
+                eventType: "truck_nearby",
+              },
+            });
+          }
         } else if (next >= lastIndex) {
           setIsDriving(false);
           void triggerHaptic("success");
@@ -381,6 +400,17 @@ export function useTruckTracking({
             pos,
             100
           );
+          void sendInstantNotification({
+            title: "Armada Tiba di Lokasi Konsumen!",
+            body: "Segera konfirmasi barang diterima & lakukan dokumentasi unboxing.",
+            channelId: "tracking_alerts",
+            data: {
+              screen: "/pemantauan",
+              orderId: selectedOrderId,
+              truckName: selectedOrder?.truck_name || initialTruckName || "Fuso",
+              eventType: "truck_arrived",
+            },
+          });
         }
 
         return next;
@@ -388,7 +418,17 @@ export function useTruckTracking({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isDriving, lastIndex, stepSize, routeCoordinates, originCoord, appendTimelineEvent]);
+  }, [
+    isDriving,
+    lastIndex,
+    stepSize,
+    routeCoordinates,
+    originCoord,
+    appendTimelineEvent,
+    selectedOrder?.truck_name,
+    initialTruckName,
+    selectedOrderId,
+  ]);
 
   // Cleanup GPS watcher saat unmount
   useEffect(() => {
@@ -542,6 +582,18 @@ export function useTruckTracking({
       }
     }
 
+    await cancelOrderReminder(selectedOrderId);
+    await sendInstantNotification({
+      title: `Armada ${selectedOrder?.truck_name || initialTruckName || "Fuso"} Berangkat`,
+      body: "Pengiriman sedang menuju lokasi Anda. Ketuk untuk memantau GPS secara realtime.",
+      channelId: "tracking_alerts",
+      data: {
+        screen: "/pemantauan",
+        orderId: selectedOrderId,
+        truckName: selectedOrder?.truck_name || initialTruckName || "Fuso",
+        eventType: "truck_departed",
+      },
+    });
     await appendTimelineEvent(
       "departed",
       "Truk Berangkat dari Gudang Logistik",
@@ -589,6 +641,10 @@ export function useTruckTracking({
       setSyncNotice("Pengiriman demo selesai di lokasi konsumen.");
     }
 
+    await notifyDeliveryCompletedAndScheduleUnboxing({
+      orderId: selectedOrderId,
+      truckName: selectedOrder?.truck_name || initialTruckName || "Fuso",
+    });
     await appendTimelineEvent(
       "confirmed-done",
       "Barang Diterima Konsumen (Selesai)",
