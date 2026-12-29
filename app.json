@@ -11,14 +11,14 @@
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.trukkita.mobile",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "package": "com.trukkita.mobile",
-      "googleServicesFile": "./google-services.json",
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.CAMERA",
@@ -36,9 +36,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#C52527",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 260
         }
       ],
       "expo-secure-store",
@@ -59,8 +59,13 @@
         }
       ],
       "expo-document-picker",
-      "expo-notifications",
-      "expo-status-bar"
+      [
+        "expo-notifications",
+        {
+          "color": "#C62828",
+          "defaultChannel": "orders_docs"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
@@ -73,9 +78,9 @@
         }
       },
       "eas": {
-        "projectId": "c66e746a-e2a8-4f5f-ab43-6a00418b5f02"
+        "projectId": "1d8c930c-41ad-45ca-a00e-6aef5c8f7a15"
       }
     },
-    "owner": "yamlean_hidayah"
+    "owner": "clownr007"
   }
 }

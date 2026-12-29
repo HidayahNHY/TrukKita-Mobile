@@ -1,0 +1,51 @@
+# Learn more https://docs.expo.dev/build-reference/easignore/
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# typescript
+*.tsbuildinfo
+
+example
+
+# generated native folders
+/ios
+/android
+
+# Environment variables & rahasia Firebase Admin SDK (jangan diupload)
+.env
+.env.*
+!.env.example
+*firebase-adminsdk*.json
+*service-account*.json
+GoogleService-Info.plist
+
+# Sertakan google-services.json untuk EAS Build Android (tetap di-ignore di .gitignore)
+!google-services.json

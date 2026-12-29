@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { MapCoordinate } from "@/types/tracking";
 import { supabase } from "./supabase";
 
 export type OrderStatus =
@@ -7,6 +8,25 @@ export type OrderStatus =
   | "Dalam Pengiriman"
   | "Selesai"
   | "Dibatalkan";
+
+export type DeliverySubStage =
+  | "Menunggu Konfirmasi"
+  | "Ditolak Driver"
+  | "Pesanan Diproses"
+  | "Dimuat"
+  | "Dikirim"
+  | "Driver Menuju Alamat Anda"
+  | "Tiba di Lokasi Tujuan"
+  | "Selesai"
+  | "Dibatalkan";
+
+export type PaymentMethod =
+  | "Saldo TrukKita"
+  | "QRIS"
+  | "Virtual Account"
+  | "Kartu Debit"
+  | "E-Wallet"
+  | "Bayar di Tempat";
 
 export interface TruckOrder {
   id: string;
@@ -19,6 +39,22 @@ export interface TruckOrder {
   status: OrderStatus;
   origin_address?: string;
   destination_address?: string;
+  pangkalan_address?: string;
+  origin_lat?: number;
+  origin_lng?: number;
+  destination_lat?: number;
+  destination_lng?: number;
+  pangkalan_lat?: number;
+  pangkalan_lng?: number;
+  payment_method?: PaymentMethod;
+  payment_status?: "pending" | "paid" | "refunded";
+  order_stage?: DeliverySubStage;
+  driver_name?: string;
+  driver_phone?: string;
+  driver_plate?: string;
+  driver_rating?: number;
+  driver_review_rating?: number | null;
+  driver_review_comment?: string | null;
   notes?: string;
   created_at: string;
 }
@@ -27,10 +63,15 @@ export type CreateOrderInput = {
   truck_name: string;
   capacity: string;
   price: number;
-  quantity: number;
+  quantity?: number;
   total_price: number;
-  origin_address?: string;
-  destination_address?: string;
+  origin_address: string;
+  destination_address: string;
+  pangkalan_address?: string;
+  origin_coord?: MapCoordinate;
+  destination_coord?: MapCoordinate;
+  pangkalan_coord?: MapCoordinate;
+  payment_method: PaymentMethod;
   notes?: string;
 };
 
@@ -40,6 +81,18 @@ export type UpdateOrderInput = {
   status?: OrderStatus;
   origin_address?: string;
   destination_address?: string;
+  pangkalan_address?: string;
+  origin_lat?: number;
+  origin_lng?: number;
+  destination_lat?: number;
+  destination_lng?: number;
+  pangkalan_lat?: number;
+  pangkalan_lng?: number;
+  payment_method?: PaymentMethod;
+  payment_status?: "pending" | "paid" | "refunded";
+  order_stage?: DeliverySubStage;
+  driver_review_rating?: number;
+  driver_review_comment?: string;
   notes?: string;
 };
 
@@ -49,51 +102,108 @@ export interface OrderMutationResult<T = TruckOrder> {
   error?: string;
 }
 
-const LOCAL_ORDERS_KEY = "@trukkita_local_orders_v1";
+type OrderExtendedMeta = Partial<
+  Pick<
+    TruckOrder,
+    | "pangkalan_address"
+    | "origin_lat"
+    | "origin_lng"
+    | "destination_lat"
+    | "destination_lng"
+    | "pangkalan_lat"
+    | "pangkalan_lng"
+    | "payment_method"
+    | "payment_status"
+    | "order_stage"
+    | "driver_name"
+    | "driver_phone"
+    | "driver_plate"
+    | "driver_rating"
+    | "driver_review_rating"
+    | "driver_review_comment"
+  >
+>;
 
-const DEFAULT_DEMO_ORDERS: TruckOrder[] = [
-  {
-    id: "demo-order-1",
-    truck_name: "Colt Diesel",
-    capacity: "± 4 Ton",
-    price: 350000,
-    quantity: 1,
-    total_price: 350000,
-    status: "Dalam Pengiriman",
-    origin_address: "Gudang Logistik Pusat TrukKita, Malang",
-    destination_address: "Jl. Ijen No. 12, Klojen, Malang",
-    notes: "Pengiriman pasir bangunan 4 ton",
-    created_at: new Date(Date.now() - 3600000 * 4).toISOString(),
-  },
-  {
-    id: "demo-order-2",
-    truck_name: "Pickup",
-    capacity: "± 1 Ton",
-    price: 200000,
-    quantity: 2,
-    total_price: 400000,
-    status: "Selesai",
-    origin_address: "Pusat Distribusi Singosari",
-    destination_address: "Ruko Dinoyo Indah Kav. 3, Malang",
-    notes: "Semen 20 sak + bata ringan",
-    created_at: new Date(Date.now() - 3600000 * 24).toISOString(),
-  },
-];
+const LOCAL_ORDERS_KEY = "@trukkita_local_orders_v1";
+const ORDER_META_KEY = "@trukkita_order_meta_v1";
+
+const DEFAULT_DRIVER = {
+  driver_name: "Budi Santoso",
+  driver_phone: "081234567890",
+  driver_plate: "N 8421 AB",
+  driver_rating: 4.9,
+};
+
+async function readMetaMap(): Promise<Record<string, OrderExtendedMeta>> {
+  try {
+    const raw = await AsyncStorage.getItem(ORDER_META_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, OrderExtendedMeta>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function saveOrderMeta(
+  orderId: string,
+  meta: OrderExtendedMeta
+): Promise<void> {
+  try {
+    const map = await readMetaMap();
+    map[orderId] = { ...(map[orderId] ?? {}), ...meta };
+    await AsyncStorage.setItem(ORDER_META_KEY, JSON.stringify(map));
+  } catch {
+    // Abaikan error penyimpanan lokal
+  }
+}
+
+function mergeOrderWithMeta(
+  order: TruckOrder,
+  metaMap: Record<string, OrderExtendedMeta>
+): TruckOrder {
+  const meta = metaMap[order.id] ?? {};
+  return {
+    ...DEFAULT_DRIVER,
+    ...meta,
+    ...order,
+    pangkalan_address: order.pangkalan_address ?? meta.pangkalan_address,
+    origin_lat: order.origin_lat ?? meta.origin_lat,
+    origin_lng: order.origin_lng ?? meta.origin_lng,
+    destination_lat: order.destination_lat ?? meta.destination_lat,
+    destination_lng: order.destination_lng ?? meta.destination_lng,
+    pangkalan_lat: order.pangkalan_lat ?? meta.pangkalan_lat,
+    pangkalan_lng: order.pangkalan_lng ?? meta.pangkalan_lng,
+    payment_method:
+      order.payment_method ?? meta.payment_method ?? "Saldo TrukKita",
+    payment_status: order.payment_status ?? meta.payment_status ?? "pending",
+    order_stage:
+      order.order_stage ??
+      meta.order_stage ??
+      (order.status === "Selesai"
+        ? "Selesai"
+        : order.status === "Dibatalkan"
+          ? "Dibatalkan"
+          : order.status === "Dalam Pengiriman"
+            ? "Dikirim"
+            : order.status === "Diproses"
+              ? "Pesanan Diproses"
+              : "Menunggu Konfirmasi"),
+    driver_review_rating:
+      order.driver_review_rating ?? meta.driver_review_rating ?? null,
+    driver_review_comment:
+      order.driver_review_comment ?? meta.driver_review_comment ?? null,
+  };
+}
 
 async function readLocalOrders(): Promise<TruckOrder[]> {
   try {
     const raw = await AsyncStorage.getItem(LOCAL_ORDERS_KEY);
-    if (!raw) {
-      await AsyncStorage.setItem(
-        LOCAL_ORDERS_KEY,
-        JSON.stringify(DEFAULT_DEMO_ORDERS)
-      );
-      return [...DEFAULT_DEMO_ORDERS];
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as TruckOrder[];
-    return Array.isArray(parsed) ? parsed : [...DEFAULT_DEMO_ORDERS];
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return [...DEFAULT_DEMO_ORDERS];
+    return [];
   }
 }
 
@@ -101,14 +211,12 @@ async function writeLocalOrders(orders: TruckOrder[]): Promise<void> {
   try {
     await AsyncStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(orders));
   } catch {
-    // Abaikan error penyimpanan lokal jika kuota penuh
+    // Abaikan error penyimpanan lokal
   }
 }
 
-/**
- * SELECT: Mengambil daftar riwayat pesanan pengguna dari Supabase (RLS aktif).
- */
 export async function fetchOrders(): Promise<TruckOrder[]> {
+  const metaMap = await readMetaMap();
   if (supabase) {
     const { data, error } = await supabase
       .from("orders")
@@ -116,21 +224,22 @@ export async function fetchOrders(): Promise<TruckOrder[]> {
       .order("created_at", { ascending: false });
 
     if (error) {
-      throw new Error(`Gagal memuat pesanan dari database: ${error.message}`);
+      throw new Error(`Gagal memuat pesanan: ${error.message}`);
     }
 
-    return (data as TruckOrder[]) ?? [];
+    return ((data as TruckOrder[]) ?? []).map((o) =>
+      mergeOrderWithMeta(o, metaMap)
+    );
   }
 
-  return readLocalOrders();
+  const local = await readLocalOrders();
+  return local.map((o) => mergeOrderWithMeta(o, metaMap));
 }
 
-/**
- * SELECT single order by ID.
- */
 export async function fetchOrderById(
   orderId: string
 ): Promise<TruckOrder | null> {
+  const metaMap = await readMetaMap();
   if (supabase) {
     const { data, error } = await supabase
       .from("orders")
@@ -141,26 +250,36 @@ export async function fetchOrderById(
     if (error) {
       throw new Error(`Gagal memuat detail pesanan: ${error.message}`);
     }
-    return (data as TruckOrder | null) ?? null;
+    return data ? mergeOrderWithMeta(data as TruckOrder, metaMap) : null;
   }
 
   const localOrders = await readLocalOrders();
-  return localOrders.find((o) => o.id === orderId) ?? null;
+  const found = localOrders.find((o) => o.id === orderId);
+  return found ? mergeOrderWithMeta(found, metaMap) : null;
 }
 
-/**
- * INSERT: Membuat pesanan baru ke Supabase Cloud Database.
- * Menyertakan user_id dari sesi aktif agar lolos Row Level Security (RLS).
- */
 export async function createOrder(
   input: CreateOrderInput,
   userId?: string
 ): Promise<TruckOrder> {
-  const originAddress =
-    input.origin_address?.trim() || "Gudang Logistik Pusat TrukKita, Malang";
-  const destinationAddress =
-    input.destination_address?.trim() || "Jl. Soekarno Hatta No. 9, Malang";
+  const originAddress = input.origin_address.trim();
+  const destinationAddress = input.destination_address.trim();
+  const pangkalanAddress = input.pangkalan_address?.trim() || undefined;
   const notes = input.notes?.trim() || undefined;
+
+  const extendedMeta: OrderExtendedMeta = {
+    ...DEFAULT_DRIVER,
+    pangkalan_address: pangkalanAddress,
+    origin_lat: input.origin_coord?.latitude,
+    origin_lng: input.origin_coord?.longitude,
+    destination_lat: input.destination_coord?.latitude,
+    destination_lng: input.destination_coord?.longitude,
+    pangkalan_lat: input.pangkalan_coord?.latitude,
+    pangkalan_lng: input.pangkalan_coord?.longitude,
+    payment_method: input.payment_method,
+    payment_status: "pending",
+    order_stage: "Menunggu Konfirmasi",
+  };
 
   if (supabase) {
     let resolvedUserId = userId;
@@ -173,30 +292,38 @@ export async function createOrder(
       throw new Error("Sesi login tidak ditemukan. Silakan masuk kembali.");
     }
 
-    const { data, error } = await supabase
-      .from("orders")
-      .insert([
-        {
-          user_id: resolvedUserId,
-          truck_name: input.truck_name,
-          capacity: input.capacity,
-          price: input.price,
-          quantity: input.quantity,
-          total_price: input.total_price,
-          status: "Menunggu Konfirmasi",
-          origin_address: originAddress,
-          destination_address: destinationAddress,
-          notes: notes ?? null,
-        },
-      ])
-      .select()
-      .single();
+    const baseRow = {
+      user_id: resolvedUserId,
+      truck_name: input.truck_name,
+      capacity: input.capacity,
+      price: input.price,
+      quantity: 1,
+      total_price: input.price,
+      status: "Menunggu Konfirmasi",
+      origin_address: originAddress,
+      destination_address: destinationAddress,
+      notes: notes ?? null,
+    };
 
-    if (error) {
-      throw new Error(`Gagal menyimpan pesanan ke cloud: ${error.message}`);
+    const fullRow = {
+      ...baseRow,
+      ...extendedMeta,
+    };
+
+    let res = await supabase.from("orders").insert([fullRow]).select().single();
+
+    // Fallback aman bila skema tabel Supabase belum menambahkan kolom baru
+    if (res.error && /column|schema cache|PGRST204/i.test(res.error.message)) {
+      res = await supabase.from("orders").insert([baseRow]).select().single();
     }
 
-    return data as TruckOrder;
+    if (res.error) {
+      throw new Error(`Gagal menyimpan pesanan: ${res.error.message}`);
+    }
+
+    const created = res.data as TruckOrder;
+    await saveOrderMeta(created.id, extendedMeta);
+    return mergeOrderWithMeta(created, { [created.id]: extendedMeta });
   }
 
   const newOrder: TruckOrder = {
@@ -204,66 +331,120 @@ export async function createOrder(
     truck_name: input.truck_name,
     capacity: input.capacity,
     price: input.price,
-    quantity: input.quantity,
-    total_price: input.total_price,
+    quantity: 1,
+    total_price: input.price,
     status: "Menunggu Konfirmasi",
     origin_address: originAddress,
     destination_address: destinationAddress,
     notes,
     created_at: new Date().toISOString(),
+    ...extendedMeta,
   };
 
+  await saveOrderMeta(newOrder.id, extendedMeta);
   const current = await readLocalOrders();
   await writeLocalOrders([newOrder, ...current]);
   return newOrder;
 }
 
-/**
- * UPDATE: Memperbarui detail atau status pesanan pada Supabase Database.
- * Mengembalikan hasil terstruktur beserta baris terbaru.
- */
 export async function updateOrder(
   orderId: string,
   patch: UpdateOrderInput
 ): Promise<OrderMutationResult<TruckOrder>> {
-  if (supabase) {
-    const cleanPatch: Record<string, unknown> = {};
-    if (patch.quantity !== undefined) cleanPatch.quantity = patch.quantity;
-    if (patch.total_price !== undefined)
-      cleanPatch.total_price = patch.total_price;
-    if (patch.status !== undefined) cleanPatch.status = patch.status;
-    if (patch.origin_address !== undefined)
-      cleanPatch.origin_address = patch.origin_address.trim();
-    if (patch.destination_address !== undefined)
-      cleanPatch.destination_address = patch.destination_address.trim();
-    if (patch.notes !== undefined) cleanPatch.notes = patch.notes.trim() || null;
+  const metaPatch: OrderExtendedMeta = {};
+  if (patch.pangkalan_address !== undefined)
+    metaPatch.pangkalan_address = patch.pangkalan_address;
+  if (patch.origin_lat !== undefined) metaPatch.origin_lat = patch.origin_lat;
+  if (patch.origin_lng !== undefined) metaPatch.origin_lng = patch.origin_lng;
+  if (patch.destination_lat !== undefined)
+    metaPatch.destination_lat = patch.destination_lat;
+  if (patch.destination_lng !== undefined)
+    metaPatch.destination_lng = patch.destination_lng;
+  if (patch.pangkalan_lat !== undefined)
+    metaPatch.pangkalan_lat = patch.pangkalan_lat;
+  if (patch.pangkalan_lng !== undefined)
+    metaPatch.pangkalan_lng = patch.pangkalan_lng;
+  if (patch.payment_method !== undefined)
+    metaPatch.payment_method = patch.payment_method;
+  if (patch.payment_status !== undefined)
+    metaPatch.payment_status = patch.payment_status;
+  if (patch.order_stage !== undefined)
+    metaPatch.order_stage = patch.order_stage;
+  if (patch.driver_review_rating !== undefined)
+    metaPatch.driver_review_rating = patch.driver_review_rating;
+  if (patch.driver_review_comment !== undefined)
+    metaPatch.driver_review_comment = patch.driver_review_comment;
 
-    const { data, error } = await supabase
+  if (Object.keys(metaPatch).length > 0) {
+    await saveOrderMeta(orderId, metaPatch);
+  }
+
+  if (supabase) {
+    const corePatch: Record<string, unknown> = {};
+    if (patch.quantity !== undefined) corePatch.quantity = patch.quantity;
+    if (patch.total_price !== undefined)
+      corePatch.total_price = patch.total_price;
+    if (patch.status !== undefined) corePatch.status = patch.status;
+    if (patch.origin_address !== undefined)
+      corePatch.origin_address = patch.origin_address.trim();
+    if (patch.destination_address !== undefined)
+      corePatch.destination_address = patch.destination_address.trim();
+    if (patch.notes !== undefined) corePatch.notes = patch.notes.trim() || null;
+
+    const fullPatch: Record<string, unknown> = {
+      ...corePatch,
+      ...metaPatch,
+    };
+
+    if (Object.keys(fullPatch).length === 0) {
+      const existing = await fetchOrderById(orderId);
+      return existing
+        ? { ok: true, data: existing }
+        : { ok: false, error: "Pesanan tidak ditemukan." };
+    }
+
+    let res = await supabase
       .from("orders")
-      .update(cleanPatch)
+      .update(fullPatch)
       .eq("id", orderId)
       .select()
       .maybeSingle();
 
-    if (error) {
-      return { ok: false, error: error.message };
+    if (res.error && /column|schema cache|PGRST204/i.test(res.error.message)) {
+      if (Object.keys(corePatch).length > 0) {
+        res = await supabase
+          .from("orders")
+          .update(corePatch)
+          .eq("id", orderId)
+          .select()
+          .maybeSingle();
+      } else {
+        const existing = await fetchOrderById(orderId);
+        return existing
+          ? { ok: true, data: existing }
+          : { ok: false, error: "Pesanan tidak ditemukan." };
+      }
     }
 
-    if (!data) {
-      return {
-        ok: false,
-        error:
-          "Pesanan tidak ditemukan atau Anda tidak memiliki izin UPDATE (RLS).",
-      };
+    if (res.error) {
+      return { ok: false, error: res.error.message };
     }
 
-    return { ok: true, data: data as TruckOrder };
+    if (!res.data) {
+      return { ok: false, error: "Pesanan tidak ditemukan." };
+    }
+
+    const metaMap = await readMetaMap();
+    return {
+      ok: true,
+      data: mergeOrderWithMeta(res.data as TruckOrder, metaMap),
+    };
   }
 
   const localOrders = await readLocalOrders();
   const idx = localOrders.findIndex((o) => o.id === orderId);
   if (idx === -1) {
-    return { ok: false, error: "Pesanan tidak ditemukan di penyimpanan lokal." };
+    return { ok: false, error: "Pesanan tidak ditemukan." };
   }
 
   const updated: TruckOrder = {
@@ -272,12 +453,10 @@ export async function updateOrder(
   };
   localOrders[idx] = updated;
   await writeLocalOrders(localOrders);
-  return { ok: true, data: updated };
+  const metaMap = await readMetaMap();
+  return { ok: true, data: mergeOrderWithMeta(updated, metaMap) };
 }
 
-/**
- * UPDATE Status: Shortcut untuk memperbarui status pesanan (misal Pembatalan / Pengiriman / Selesai).
- */
 export async function updateOrderStatus(
   orderId: string,
   newStatus: OrderStatus
@@ -285,9 +464,6 @@ export async function updateOrderStatus(
   return updateOrder(orderId, { status: newStatus });
 }
 
-/**
- * DELETE: Menghapus pesanan secara permanen dari Supabase Database.
- */
 export async function deleteOrder(
   orderId: string
 ): Promise<OrderMutationResult<null>> {
@@ -303,11 +479,7 @@ export async function deleteOrder(
     }
 
     if (!data || data.length === 0) {
-      return {
-        ok: false,
-        error:
-          "Pesanan tidak ditemukan atau tidak memiliki izin DELETE (periksa kebijakan RLS).",
-      };
+      return { ok: false, error: "Pesanan tidak ditemukan." };
     }
 
     return { ok: true, data: null };

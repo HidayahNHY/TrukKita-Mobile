@@ -48,5 +48,9 @@ example
 .env.*
 !.env.example
 
-# Firebase Admin SDK - PRIVATE KEY
-trukkita-mobile-787d6-firebase-adminsdk-fbsvc-35f232d6cc.json
+# Firebase credentials (secret don't commit)
+*trukkita-mobile-firebase-service-account.json
+*firebase-adminsdk*.json
+*service-account*.json
+google-services.json
+GoogleService-Info.plist

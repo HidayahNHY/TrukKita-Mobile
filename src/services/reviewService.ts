@@ -6,6 +6,10 @@ export type ItemCondition =
   | "Sedikit Lecet"
   | "Rusak / Kurang";
 
+export type ReviewType = "driver_rating" | "material_review" | "unboxing_claim";
+
+export type ClaimStatus = "Diproses" | "Disetujui" | "Ditolak";
+
 export interface UnboxingReview {
   id: string;
   user_id?: string;
@@ -16,6 +20,9 @@ export interface UnboxingReview {
   comment: string;
   photo_uri?: string | null;
   video_uri?: string | null;
+  review_type?: ReviewType;
+  claim_status?: ClaimStatus | null;
+  admin_claim_note?: string | null;
   created_at: string;
 }
 
@@ -27,6 +34,8 @@ export type CreateReviewInput = {
   comment: string;
   photo_uri?: string | null;
   video_uri?: string | null;
+  review_type?: ReviewType;
+  claim_status?: ClaimStatus;
 };
 
 const LOCAL_REVIEWS_KEY = "@trukkita_unboxing_reviews_v1";
@@ -82,25 +91,34 @@ export async function createReview(
     comment: input.comment.trim(),
     photo_uri: input.photo_uri ?? null,
     video_uri: input.video_uri ?? null,
+    review_type: input.review_type ?? "material_review",
+    claim_status:
+      input.claim_status ??
+      (input.review_type === "unboxing_claim" ? "Diproses" : null),
+    admin_claim_note: null,
     created_at: new Date().toISOString(),
   };
 
   if (supabase && userId) {
     try {
+      const payload: Record<string, unknown> = {
+        user_id: userId,
+        order_id: input.order_id,
+        truck_name: input.truck_name,
+        rating: input.rating,
+        condition_status: input.condition_status,
+        comment: input.comment.trim(),
+        photo_uri: input.photo_uri ?? null,
+        video_uri: input.video_uri ?? null,
+        review_type: input.review_type ?? "material_review",
+        claim_status:
+          input.claim_status ??
+          (input.review_type === "unboxing_claim" ? "Diproses" : null),
+      };
+
       const { data, error } = await supabase
         .from("order_reviews")
-        .insert([
-          {
-            user_id: userId,
-            order_id: input.order_id,
-            truck_name: input.truck_name,
-            rating: input.rating,
-            condition_status: input.condition_status,
-            comment: input.comment.trim(),
-            photo_uri: input.photo_uri ?? null,
-            video_uri: input.video_uri ?? null,
-          },
-        ])
+        .insert([payload])
         .select()
         .single();
 
@@ -117,6 +135,35 @@ export async function createReview(
   const current = await readLocalReviews();
   await writeLocalReviews([newReview, ...current]);
   return newReview;
+}
+
+export async function updateReviewClaimDecision(
+  reviewId: string,
+  claimStatus: ClaimStatus,
+  adminNote?: string
+): Promise<boolean> {
+  if (supabase) {
+    try {
+      const { error } = await supabase
+        .from("order_reviews")
+        .update({
+          claim_status: claimStatus,
+          admin_claim_note: adminNote?.trim() || null,
+        })
+        .eq("id", reviewId);
+      if (error) return false;
+    } catch {
+      // Fallback ke lokal
+    }
+  }
+  const current = await readLocalReviews();
+  const next = current.map((r) =>
+    r.id === reviewId
+      ? { ...r, claim_status: claimStatus, admin_claim_note: adminNote ?? null }
+      : r
+  );
+  await writeLocalReviews(next);
+  return true;
 }
 
 export async function deleteReview(reviewId: string): Promise<boolean> {

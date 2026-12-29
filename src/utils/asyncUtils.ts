@@ -1,7 +1,5 @@
-// ======================================================
-// ASYNCHRONOUS UTILS - MODUL 3
+// PENERAPAN ASYNCHRONOUS UTILS - MODUL 3
 // PROMISE, RESOLVE, REJECT, THEN, ASYNC, AWAIT
-// ======================================================
 
 // 1. Membuat Promise sendiri
 export const cekKoneksiAPI = (): Promise<string> => {
@@ -48,4 +46,30 @@ export const ujiAsyncAwait = async (): Promise<void> => {
   } catch (error) {
     console.error("Terjadi kesalahan:", error);
   }
+};
+
+// 6. Pemeriksaan kesiapan layanan rute eksternal dengan Promise.resolve / Promise.reject / .then()
+export const verifyRouteServiceAvailability = (): Promise<string> => {
+  const endpoint =
+    "https://router.project-osrm.org/route/v1/driving/112.6308,-7.9826;112.6145,-7.9525?overview=false";
+
+  return new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("Timeout memeriksa layanan rute OSRM"));
+    }, 3500);
+
+    fetch(endpoint)
+      .then((res) => {
+        clearTimeout(timer);
+        if (res.ok) {
+          return Promise.resolve("Layanan Peta & Rute Aktif");
+        }
+        return Promise.reject(new Error(`HTTP ${res.status}`));
+      })
+      .then((msg) => resolve(msg))
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err instanceof Error ? err : new Error("Gagal cek rute"));
+      });
+  });
 };

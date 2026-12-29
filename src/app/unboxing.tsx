@@ -21,6 +21,10 @@ import {
 import { useAppTheme } from "./_layout";
 import { MediaVideoPlayer } from "../components/MediaVideoPlayer";
 import { useAuth } from "../contexts/AuthContext";
+import {
+  cancelUnboxingReminder,
+  sendInstantNotification,
+} from "../services/notificationService";
 import { fetchOrders, type TruckOrder } from "../services/orderService";
 import {
   createReview,
@@ -357,6 +361,18 @@ export default function UnboxingScreen() {
       setComment("");
       setPhotoUri(null);
       setVideoUri(null);
+      void cancelUnboxingReminder(selectedOrderId);
+      void sendInstantNotification({
+        title: `Terima Kasih atas Ulasan ${selectedTruckName}!`,
+        body: `Dokumentasi unboxing & rating ${rating}/5 bintang telah tersimpan.`,
+        channelId: "reminders_promo",
+        data: {
+          screen: "/unboxing",
+          orderId: selectedOrderId,
+          truckName: selectedTruckName,
+          eventType: "review_submitted",
+        },
+      });
       await triggerHaptic("success");
       setStatusMessage(
         "⭐ Ulasan & dokumentasi unboxing berhasil disimpan!"
