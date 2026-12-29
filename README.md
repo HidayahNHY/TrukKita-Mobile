@@ -33,8 +33,9 @@ Aplikasi mobile berbasis **React Native (Expo SDK 58) & Expo Router** untuk peme
 
 ---
 
-## 📄 Dokumentasi Arsitektur & Alur Logika Kode (PDF)
-Dokumentasi lengkap alur logika kode tersedia di [`docs/Dokumentasi_Alur_Logika_TrukKita_Mobile.pdf`](docs/Dokumentasi_Alur_Logika_TrukKita_Mobile.pdf).
+## 📄 Laporan & Dokumentasi Resmi (Publik)
+- **Laporan Lengkap (Pendahuluan, Tujuan, Arsitektur, & Implementasi Modul 1–6 + RBAC)**: [`docs/LAPORAN_LENGKAP_TRUKKITA_MOBILE.md`](docs/LAPORAN_LENGKAP_TRUKKITA_MOBILE.md)
+- **Dokumentasi PDF Alur Logika Kode & UAP (8 Halaman)**: [`docs/Dokumentasi_Alur_Logika_TrukKita_Mobile.pdf`](docs/Dokumentasi_Alur_Logika_TrukKita_Mobile.pdf)
 
 ---
 
